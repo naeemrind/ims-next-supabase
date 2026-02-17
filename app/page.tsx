@@ -1,65 +1,199 @@
-import Image from "next/image";
+"use client";
+import { useState, useEffect } from "react";
+import { supabase } from "@/lib/supabase";
+import { useAuthStore } from "@/store/useAuthStore";
+
+interface Course {
+  id: number;
+  name: string;
+  duration: string;
+}
+
+interface Student {
+  id: number;
+  name: string;
+  courses: { name: string };
+}
 
 export default function Home() {
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [studednts, setStudents] = useState<Student[]>([]);
+  const [newName, setNewName] = useState("");
+  const [newDuration, setNewDuration] = useState("");
+  const [studentName, setStudentName] = useState("");
+  const [selectedCourse, setSelectedCourse] = useState<number | null>(null);
+  const { isAuthenticated } = useAuthStore();
+
+  useEffect(() => {
+    const startApp = async () => {
+      const { data: courseData } = await supabase.from("courses").select("*");
+      if (courseData) setCourses(courseData as Course[]);
+      const { data: studentData } = await supabase
+        .from("students")
+        .select("*, courses(name)");
+      if (studentData) setStudents(studentData);
+    };
+    startApp();
+  }, []);
+  // ---------------------------------------------
+
+  const addCourse = async () => {
+    if (!newName || !newDuration) return;
+    const { error } = await supabase
+      .from("courses")
+      .insert([{ name: newName, duration: newDuration }]);
+
+    if (!error) {
+      window.location.reload();
+    }
+  };
+  // ------------------------------------------------------
+
+  const enrollStudent = async () => {
+    if (!studentName || !selectedCourse) return;
+
+    // 1. Just do a simple insert
+    const { error: insertError } = await supabase
+      .from("students")
+      .insert([{ name: studentName, course_id: selectedCourse }]);
+
+    if (insertError) {
+      console.error("Insert Error:", insertError.message);
+      alert("Could not enroll student.");
+      return;
+    }
+
+    const { data: updatedStudents, error: fetchError } = await supabase
+      .from("students")
+      .select("*, courses(name)");
+
+    if (!fetchError && updatedStudents) {
+      setStudents(updatedStudents as unknown as Student[]);
+      setStudentName(""); // Clear the input box
+      alert("Student Enrolled Successfully!");
+    }
+  };
+  // ----------------------------------------------------------------
+  const deleteCourse = async (id: number) => {
+    const { error } = await supabase.from("courses").delete().eq("id", id);
+
+    if (!error) {
+      setCourses(courses.filter((course) => course.id !== id));
+    }
+  };
+  // ------------------------------------------------------------
+  const deleteStudent = async (id: number) => {
+    const { error } = await supabase.from("students").delete().eq("id", id);
+
+    if (!error) {
+      setStudents(studednts.filter((student) => student.id !== id));
+    } else {
+      console.error("Delete Error: ", error.message);
+      alert("Could not delete student");
+    }
+  };
+
+  // ---------------------------------------------------------
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+    <>
+      <main className="flex flex-col grow items-center justify-center bg-slate-100">
+        {isAuthenticated ? (
+          <>
+            <div className="mb-8 p-4 border rounded">
+              <input
+                className="border p-2 rounded"
+                type="text"
+                placeholder="Course Name"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+              />
+              <input
+                className="border p-2 rounded"
+                type="text"
+                placeholder="Duration (e.g. 6 Months)"
+                value={newDuration}
+                onChange={(e) => setNewDuration(e.target.value)}
+              />
+              <button
+                onClick={addCourse}
+                className="bg-green-700 text-white px-4 py-2 rounded"
+              >
+                Add Course
+              </button>
+            </div>
+            <div className="mb-8 p-4 border rounded bg-blue-50">
+              <h2 className="font-bold mb-2">Enroll a Student</h2>
+              <input
+                className="border p-2 rounded"
+                type="text"
+                placeholder="Student Name"
+                value={studentName}
+                onChange={(e) => setStudentName(e.target.value)}
+              />
+              <select
+                onChange={(e) => setSelectedCourse(Number(e.target.value))}
+              >
+                <option value="">Select Course</option>
+                {courses.map((course) => (
+                  <option key={course.id} value={course.id}>
+                    {course.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                onClick={enrollStudent}
+                className="bg-blue-600 text-white px-4 py-2 rounded"
+              >
+                Enroll Student
+              </button>
+            </div>
+            <h2 className="text-2xl text-center font-bold border-b-2 pb-2">
+              Courses
+            </h2>
+            <ul className="mt-4">
+              {courses.map((course) => (
+                <li key={course.id} className="border-b py-2">
+                  <span>
+                    {course.name} - {course.duration}
+                  </span>
+                  <button
+                    onClick={() => deleteCourse(course.id)}
+                    className="text-red-600 hover:font-semibold"
+                  >
+                    Delete
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <section className="mt-8">
+              <h2 className="text-2xl text-center font-bold border-b-2 pb-2">
+                Enrolled Students
+              </h2>
+              <ul className="mt-4 space-y-2">
+                {studednts.map((student) => (
+                  <li
+                    key={student.id}
+                    className="p-3 bg-white rounded border-l-4 border-blue-500"
+                  >
+                    <span className="font-bold">{student.name} - </span>
+                    <span className="font-bold">{student.courses?.name}</span>
+                    <button
+                      onClick={() => deleteStudent(student.id)}
+                      className="text-red-600 hover:font-semibold"
+                    >
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </>
+        ) : (
+          <div>
+            <p>Please login as Admin to manage data</p>
+          </div>
+        )}
       </main>
-    </div>
+    </>
   );
 }
